@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AdvocateAI • Your Personal AI Lawyer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .chat-bubble-ai { background: #1f2937; }
+    .chat-bubble-user { background: #3b82f6; }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-200 min-h-screen">
+
+  <div class="flex h-screen">
+
+    <!-- Sidebar -->
+    <div class="w-80 bg-zinc-900 border-r border-zinc-800 p-6 flex flex-col">
+      <div class="flex items-center gap-3 mb-8">
+        <i class="fa-solid fa-gavel text-3xl text-amber-400"></i>
+        <div>
+          <h1 class="text-2xl font-bold">AdvocateAI</h1>
+          <p class="text-xs text-amber-400">Your Personal Legal Assistant</p>
+        </div>
+      </div>
+
+      <div class="mb-6">
+        <h2 class="text-sm font-semibold text-zinc-400 mb-2">MY CASE SUMMARY</h2>
+        <textarea id="caseSummary" rows="10" 
+          class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl p-4 text-sm focus:outline-none focus:border-amber-400 resize-none"
+          placeholder="Paste full details of your case here... (court, parties, dates, documents, current stage etc.)"></textarea>
+      </div>
+
+      <div class="mt-auto">
+        <button onclick="saveCase()" 
+          class="w-full bg-amber-400 hover:bg-amber-500 text-zinc-900 font-semibold py-3 rounded-2xl flex items-center justify-center gap-2">
+          <i class="fa-solid fa-save"></i> Save Case
+        </button>
+      </div>
+
+      <button onclick="showSettings()" 
+        class="mt-4 text-zinc-400 hover:text-white flex items-center gap-2 text-sm">
+        <i class="fa-solid fa-key"></i> Groq API Key Settings
+      </button>
+    </div>
+
+    <!-- Main Chat Area -->
+    <div class="flex-1 flex flex-col">
+      <!-- Header -->
+      <div class="bg-zinc-900 border-b border-zinc-800 p-4 flex items-center justify-between">
+        <div>
+          <h2 class="font-semibold">AI Lawyer • Real-time Voice Mode</h2>
+          <p class="text-xs text-green-400 flex items-center gap-1">
+            <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span> Online
+          </p>
+        </div>
+        <div class="flex items-center gap-4">
+          <label class="flex items-center gap-2 text-sm cursor-pointer">
+            <input type="checkbox" id="autoSpeak" checked class="accent-amber-400">
+            Auto Speak Replies
+          </label>
+          <button onclick="toggleVoiceMode()" id="voiceBtn"
+            class="bg-zinc-800 hover:bg-zinc-700 px-5 py-2 rounded-2xl flex items-center gap-2">
+            <i class="fa-solid fa-microphone"></i> Voice Mode
+          </button>
+        </div>
+      </div>
+
+      <!-- Chat Messages -->
+      <div id="chatContainer" class="flex-1 overflow-y-auto p-6 space-y-6"></div>
+
+      <!-- Input Area -->
+      <div class="bg-zinc-900 border-t border-zinc-800 p-4">
+        <div class="max-w-3xl mx-auto flex gap-3">
+          <input id="userInput" type="text" placeholder="Type your question or press mic to speak..." 
+            class="flex-1 bg-zinc-800 border border-zinc-700 rounded-3xl px-6 py-4 focus:outline-none focus:border-amber-400">
+          
+          <button onclick="sendMessage()" 
+            class="bg-blue-600 hover:bg-blue-500 w-12 h-12 rounded-3xl flex items-center justify-center">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+
+          <button onclick="startVoiceInput()" id="micButton"
+            class="bg-rose-600 hover:bg-rose-500 w-12 h-12 rounded-3xl flex items-center justify-center text-xl">
+            <i class="fa-solid fa-microphone"></i>
+          </button>
+        </div>
+        <p class="text-center text-[10px] text-zinc-500 mt-3">This is an AI assistant. Not a substitute for a licensed advocate.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center">
+    <div class="bg-zinc-900 rounded-3xl max-w-md w-full p-8">
+      <h3 class="text-xl font-bold mb-4">Groq API Key</h3>
+      <input id="apiKeyInput" type="password" placeholder="gsk_xxxxxxxxxxxxxxxx" 
+        class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-4 mb-4">
+      <p class="text-xs text-zinc-400 mb-6">Get free key at <a href="https://console.groq.com/keys" target="_blank" class="text-amber-400 underline">console.groq.com/keys</a></p>
+      
+      <div class="flex gap-3">
+        <button onclick="saveApiKey()" class="flex-1 bg-amber-400 text-zinc-900 font-semibold py-3 rounded-2xl">Save Key</button>
+        <button onclick="hideSettings()" class="flex-1 border border-zinc-600 py-3 rounded-2xl">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let chatHistory = [];
+    let recognition = null;
+    let isListening = false;
+    let apiKey = localStorage.getItem('groqKey') || '';
+
+    // Load saved case
+    document.getElementById('caseSummary').value = localStorage.getItem('caseSummary') || '';
+
+    function saveCase() {
+      localStorage.setItem('caseSummary', document.getElementById('caseSummary').value);
+      addMessage('system', '✅ Case summary saved. I will remember it for all future conversations.');
+    }
+
+    function saveApiKey() {
+      apiKey = document.getElementById('apiKeyInput').value.trim();
+      if (apiKey) {
+        localStorage.setItem('groqKey', apiKey);
+        alert('✅ API Key saved successfully!');
+        hideSettings();
+      }
+    }
+
+    function showSettings() {
+      document.getElementById('settingsModal').classList.remove('hidden');
+      document.getElementById('apiKeyInput').value = apiKey;
+    }
+
+    function hideSettings() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    function addMessage(sender, text) {
+      const container = document.getElementById('chatContainer');
+      const bubble = document.createElement('div');
+      bubble.className = `max-w-xl ${sender === 'user' ? 'ml-auto chat-bubble-user' : 'mr-auto chat-bubble-ai'} p-4 rounded-3xl`;
+      
+      bubble.innerHTML = `
+        <div class="text-xs text-zinc-400 mb-1">${sender === 'user' ? 'You' : 'AdvocateAI'}</div>
+        <div>${text}</div>
+      `;
+      container.appendChild(bubble);
+      container.scrollTop = container.scrollHeight;
+
+      // Auto speak if enabled
+      if (sender !== 'user' && document.getElementById('autoSpeak').checked) {
+        speak(text);
+      }
+    }
+
+    function speak(text) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'en-IN';
+      utterance.rate = 0.95;
+      speechSynthesis.speak(utterance);
+    }
+
+    async function sendToAI(userMessage) {
+      if (!apiKey) {
+        addMessage('system', '⚠️ Please add your Groq API key in Settings first.');
+        return "Please add your Groq API key to use the AI.";
+      }
+
+      const caseInfo = document.getElementById('caseSummary').value || "No case summary provided.";
+
+      const systemPrompt = `You are an experienced Indian advocate practicing in Odisha for 20+ years. 
+      You specialise in civil, criminal, property, family, cheque bounce, and labour cases. 
+      Always give practical, step-by-step advice based on Indian laws (IPC, CrPC, CPC, Evidence Act, etc.).
+      Current case summary: ${caseInfo}
+      Be professional, empathetic, and clear. End every reply with: "This is AI-generated information. Please consult a licensed advocate for your specific case."`;
+
+      const messages = [
+        { role: "system", content: systemPrompt },
+        ...chatHistory,
+        { role: "user", content: userMessage }
+      ];
+
+      try {
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            model: "llama-3.1-70b-versatile",
+            messages: messages,
+            temperature: 0.7,
+            max_tokens: 800
+          })
+        });
+
+        const data = await res.json();
+        return data.choices[0].message.content;
+      } catch (e) {
+        return "Sorry, I could not connect to the AI right now. Please check your internet and API key.";
+      }
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById('userInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      addMessage('user', text);
+      chatHistory.push({ role: "user", content: text });
+      input.value = '';
+
+      addMessage('ai', '<i class="fa-solid fa-spinner fa-spin"></i> Thinking...');
+
+      const reply = await sendToAI(text);
+      
+      // Replace last thinking message
+      const container = document.getElementById('chatContainer');
+      container.lastChild.remove();
+      addMessage('ai', reply);
+      chatHistory.push({ role: "assistant", content: reply });
+    }
+
+    // Voice Input
+    function startVoiceInput() {
+      if (!('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+        alert("Your browser does not support voice input. Please use Chrome.");
+        return;
+      }
+
+      if (isListening) return;
+
+      recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+      recognition.lang = 'en-IN';
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        isListening = true;
+        document.getElementById('micButton').classList.add('bg-red-600', 'animate-pulse');
+      };
+
+      recognition.onresult = async (event) => {
+        const transcript = event.results[0][0].transcript;
+        addMessage('user', transcript);
+        chatHistory.push({ role: "user", content: transcript });
+
+        addMessage('ai', '<i class="fa-solid fa-spinner fa-spin"></i> Thinking...');
+
+        const reply = await sendToAI(transcript);
+        const container = document.getElementById('chatContainer');
+        container.lastChild.remove();
+        addMessage('ai', reply);
+        chatHistory.push({ role: "assistant", content: reply });
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        document.getElementById('micButton').classList.remove('bg-red-600', 'animate-pulse');
+      };
+
+      recognition.start();
+    }
+
+    function toggleVoiceMode() {
+      alert("Voice Mode is always ready! Just press the 🎤 mic button to speak.");
+    }
+
+    // Welcome message
+    window.onload = () => {
+      addMessage('ai', `Namaste! I am your personal AI Legal Assistant.<br><br>I can help you with case strategy, drafting, next steps, evidence, RTI, applications, and more.<br><br>Please paste your full case details in the left sidebar and click "Save Case".<br><br>Then ask me anything — or just press the mic and speak!`);
+    };
+  </script>
+</body>
+</html>
